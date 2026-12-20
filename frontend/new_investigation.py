@@ -5,6 +5,7 @@ from datetime import datetime
 import streamlit as st
 
 from database.database import (
+    get_investigations,
     save_investigation,
     log_activity,
 )
@@ -14,7 +15,7 @@ def render_new_investigation():
     """Render the investigation creation interface."""
 
     if "investigations" not in st.session_state:
-        st.session_state.investigations = []
+        st.session_state.investigations = get_investigations()
 
     st.markdown(
         """

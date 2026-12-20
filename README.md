@@ -1,6 +1,66 @@
- # EVIDENCE EYE
+# EVIDENCE EYE
 
-Digital forensics platform built with Python, Streamlit, and SQLite.
+Digital forensics investigation platform built with Python, Streamlit, and SQLite.
+
+## Architecture
+
+- `frontend/`: Streamlit presentation and session state.
+- `backend/`: forensic validation, hashing, pHash/similarity, clustering,
+  integrity, metadata, and pipeline logic.
+- `database/database.py`: SQLite persistence, migrations, activity logging,
+  hash-chain verification, and signed checkpoints.
+- `data/evidence/`: original uploaded evidence files.
+- `docs/`: integration audit and architecture/test documentation.
+
+See [Frontend/Backend Architecture](docs/FRONTEND_BACKEND_ARCHITECTURE.md),
+[Integration Audit](docs/INTEGRATION_AUDIT.md), and
+[Integration Test Report](docs/INTEGRATION_TEST_REPORT.md).
+
+## Installation
+
+```powershell
+python -m venv venv
+& .\venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+```
+
+## Overview & Key Features
+
+- **Investigation Management:** Create, select, and persist case-scoped investigations.
+- **Evidence Upload & Validation:** Multi-file upload with extension, size, and PIL image-integrity validation (`backend/file_validation.py`), SHA-256 hashing, metadata extraction (`backend/metadata.py`), and safe path-traversal-protected disk storage (raw bytes are never stored in SQLite).
+- **Exact Duplicate Analysis:** Byte-for-byte duplicate detection using SHA-256 (`backend/hashing.py`) with grouping, persistence, and CSV export.
+- **Perceptual Image Comparison & Clustering:** pHash similarity scoring (`backend/image_analysis.py`, `backend/similarity.py`) and BFS connected-component clustering (`backend/clustering.py`).
+- **Evidence Integrity Verification:** Constant-time SHA-256 comparison against baseline hashes (`MATCH`, `MISMATCH`, `MISSING`, `ERROR`), persistent history, and status tracking without ever overwriting baseline hashes (`backend/integrity.py`).
+- **Unified Analysis Pipeline:** `backend/analysis.py` provides `analyze_collection` and local-schema-compatible `run_and_save_investigation`.
+- **Live Dashboard & Analytics:** Real-time SQLite metrics, file type/size distributions, integrity counts, and analysis history.
+- **Reports (CSV & PDF):** ReportLab PDF reports and CSV exports with evidence traceability, duplicate groups, image clusters, integrity results, activity log hashes, and audit verification.
+- **Tamper-Evident Forensic Activity Log & Signed Checkpoints:** Per-investigation SHA-256 hash chain plus optional external HMAC-SHA256 signed checkpoint manifests.
+
+## Technologies
+
+- **Language:** Python 3.11.9
+- **UI:** Streamlit (`streamlit==1.68.0`, dark theme configured in `.streamlit/config.toml`)
+- **Database:** SQLite (foreign keys enabled, `BEGIN IMMEDIATE` write locking, `busy_timeout = 5000`)
+- **Hashing & Forensics:** `hashlib` (SHA-256), `hmac` (HMAC-SHA256), `ImageHash`, `Pillow`
+- **Charts & Data:** `pandas`, `plotly`
+- **Reporting:** `ReportLab`
+- **Testing:** `pytest`, `pypdf`, Streamlit `AppTest`
+
+## Architecture & Workflows
+
+See [docs/FRONTEND_BACKEND_ARCHITECTURE.md](docs/FRONTEND_BACKEND_ARCHITECTURE.md), [docs/INTEGRATION_AUDIT.md](docs/INTEGRATION_AUDIT.md), and [docs/INTEGRATION_TEST_REPORT.md](docs/INTEGRATION_TEST_REPORT.md).
+
+1. **Evidence Storage Workflow:** Files are validated (size, extension, PIL structure for images), written exclusively via `"xb"` under `data/evidence/<sha256(case_id)[:24]>/<upload_id><ext>`, hashed and inspected via `backend/metadata.py`, and registered in `evidence_files`.
+2. **Analysis Workflow:** Duplicate analysis (`SHA-256`), image comparison (`pHash` + clustering), and integrity verification store JSON-safe results in `analysis_runs` and log audit events in `activity_logs`.
+3. **Database Configuration:** SQLite database resides at `data/evidence_eye.db` (ignored by git). `initialize_database()` creates missing tables and runs safe, idempotent migrations on startup.
+
+## Setup (Windows PowerShell)
+
+```powershell
+python -m venv venv
+& .\venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+```
 
 ## Tamper-Evident Forensic Activity Log
 

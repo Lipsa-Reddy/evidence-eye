@@ -413,6 +413,20 @@ def create_pdf_report(
             styles["BodyText"],
         ))
 
+        clusters = image.get("clusters", [])
+        if clusters:
+            story.append(Paragraph(
+                f"Similar image clusters: {len(clusters)}",
+                styles["BodyText"],
+            ))
+            for idx, cluster in enumerate(clusters, start=1):
+                story.append(Paragraph(
+                    f"<b>Cluster {idx}</b>: "
+                    + ", ".join(safe_text(name) for name in cluster),
+                    small_style,
+                ))
+            story.append(Spacer(1, 5))
+
         image_rows = [[
             "Image 1",
             "Image 2",
@@ -1076,6 +1090,12 @@ def render_reports():
             )
         else:
             st.info("No image pairs were recorded.")
+
+        clusters = image.get("clusters", [])
+        if clusters:
+            st.markdown("**Similar Image Clusters**")
+            for idx, cluster in enumerate(clusters, start=1):
+                st.write(f"• **Cluster {idx}**: " + ", ".join(cluster))
     else:
         st.info("No saved image similarity analysis is available.")
 

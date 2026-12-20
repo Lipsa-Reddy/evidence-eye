@@ -6,6 +6,7 @@ import pandas as pd
 import streamlit as st
 from PIL import Image, UnidentifiedImageError
 
+from backend.clustering import group_near_duplicates
 from backend.image_analysis import calculate_phash_from_bytes
 from backend.similarity import compare_phashes
 
@@ -100,10 +101,10 @@ def analyse_images(image_uploads):
     }
 
 
-def make_persistent_image_results(results, case_id):
+def make_persistent_image_results(results, case_id, threshold=85):
     """
     Remove raw image bytes before saving the result to SQLite.
-    Keep only JSON-serializable metadata and comparison values.
+    Keep only JSON-serializable metadata, comparison values, and clusters.
     """
 
     persistent_images = []
@@ -119,10 +120,17 @@ def make_persistent_image_results(results, case_id):
             "phash": image["phash"],
         })
 
+    candidate_pairs = [
+        pair for pair in results["comparisons"]
+        if pair["similarity_percent"] >= threshold
+    ]
+    clusters = group_near_duplicates(candidate_pairs)
+
     return {
         "case_id": case_id,
         "images": persistent_images,
         "comparisons": results["comparisons"],
+        "clusters": clusters,
         "errors": results["errors"],
     }
 
@@ -162,6 +170,7 @@ def restore_image_results(saved_results, case_uploads):
         "case_id": saved_results.get("case_id"),
         "images": restored_images,
         "comparisons": saved_results.get("comparisons", []),
+        "clusters": saved_results.get("clusters", []),
         "errors": saved_results.get("errors", []),
     }
 
@@ -308,6 +317,7 @@ def render_image_comparison():
                 persistent_results = make_persistent_image_results(
                     new_results,
                     selected_case_id,
+                    threshold=threshold,
                 )
 
                 # Store JSON-safe results in SQLite.
@@ -331,11 +341,15 @@ def render_image_comparison():
                             for pair in persistent_results["comparisons"]
                             if pair["similarity_percent"] >= threshold
                         ),
+                        "clusters_found": len(persistent_results["clusters"]),
                         "error_count": len(persistent_results["errors"]),
                     },
                 )
 
-                results = new_results
+                results = {
+                    **new_results,
+                    "clusters": persistent_results["clusters"],
+                }
 
                 st.success(
                     "Image similarity analysis completed and saved."
@@ -401,6 +415,20 @@ def render_image_comparison():
         if pair["similarity_percent"] >= threshold
     ]
 
+    clusters = group_near_duplicates(filtered_pairs)
+    if clusters:
+        st.divider()
+        st.subheader("Similar Image Clusters")
+        st.caption(
+            "Connected groups of visually similar images at or above the "
+            "selected threshold. Clusters indicate visual similarity candidates, "
+            "not identical files or shared origin."
+        )
+        for index, cluster in enumerate(clusters, start=1):
+            with st.expander(f"Cluster {index} — {len(cluster)} images", expanded=True):
+                for filename in cluster:
+                    st.write(f"• {filename}")
+
     image_lookup = {
         image["upload_id"]: image
         for image in images
@@ -426,21 +454,31 @@ def render_image_comparison():
 
                 with left:
                     if first_image and first_image.get("content") is not None:
-                        st.image(
-                            first_image["content"],
-                            caption=first_image["filename"],
-                            width="stretch",
-                        )
+                        try:
+                            st.image(
+                                first_image["content"],
+                                caption=first_image["filename"],
+                                width="stretch",
+                            )
+                        except (UnidentifiedImageError, OSError, ValueError):
+                            st.warning(
+                                "Image preview unavailable (file may be corrupted or modified)."
+                            )
                     else:
                         st.warning("Original image is unavailable.")
 
                 with right:
                     if second_image and second_image.get("content") is not None:
-                        st.image(
-                            second_image["content"],
-                            caption=second_image["filename"],
-                            width="stretch",
-                        )
+                        try:
+                            st.image(
+                                second_image["content"],
+                                caption=second_image["filename"],
+                                width="stretch",
+                            )
+                        except (UnidentifiedImageError, OSError, ValueError):
+                            st.warning(
+                                "Image preview unavailable (file may be corrupted or modified)."
+                            )
                     else:
                         st.warning("Original image is unavailable.")
 

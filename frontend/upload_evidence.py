@@ -2,12 +2,18 @@
 from datetime import datetime
 from io import BytesIO
 from pathlib import Path
+from tempfile import TemporaryDirectory
 import hashlib
 import uuid
 
 import streamlit as st
 from PIL import Image, UnidentifiedImageError
 
+from backend.file_validation import (
+    IMAGE_EXTENSIONS,
+    validate_file as backend_validate_file,
+)
+from backend.metadata import extract_file_metadata
 from database.database import (
     DATA_DIR,
     get_evidence_records,
@@ -25,10 +31,6 @@ ALLOWED_EXTENSIONS = {
     ".zip", ".mp3", ".wav", ".mp4", ".mov", ".eml",
 }
 
-IMAGE_EXTENSIONS = {
-    ".jpg", ".jpeg", ".png", ".webp", ".bmp", ".gif", ".tif", ".tiff"
-}
-
 EVIDENCE_STORAGE_DIR = DATA_DIR / "evidence"
 
 
@@ -43,7 +45,7 @@ def format_size(size_bytes):
 
 
 def validate_file(uploaded_file):
-    """Validate the filename, extension and file size."""
+    """Validate the filename, extension, size, and image integrity."""
 
     filename = Path(uploaded_file.name).name
     extension = Path(filename).suffix.lower()
@@ -60,7 +62,16 @@ def validate_file(uploaded_file):
     if uploaded_file.size > MAX_FILE_SIZE_MB * 1024 * 1024:
         return False, f"File exceeds the {MAX_FILE_SIZE_MB} MB limit."
 
-    return True, "File passed basic upload validation."
+    # Validate actual image structure using backend.file_validation.
+    if extension in IMAGE_EXTENSIONS:
+        with TemporaryDirectory(prefix="evidence_eye_val_") as temp_dir:
+            temp_file = Path(temp_dir) / filename
+            temp_file.write_bytes(uploaded_file.getvalue())
+            result = backend_validate_file(temp_file)
+            if not result["valid"]:
+                return False, "; ".join(result["errors"])
+
+    return True, "File passed upload validation."
 
 
 def calculate_sha256(content):
@@ -173,6 +184,12 @@ def save_uploaded_evidence(case_id, uploaded_file):
         # Preserve the original uploaded bytes.
         with open(file_path, "xb") as evidence_file:
             evidence_file.write(content)
+
+        # Confirm SHA-256 and metadata via backend.metadata without exposing server path.
+        extracted_metadata = extract_file_metadata(file_path)
+        record["sha256"] = extracted_metadata["sha256"]
+        record["size"] = extracted_metadata["file_size_bytes"]
+        sha256_hash = extracted_metadata["sha256"]
 
         # Save metadata only after the file is safely written.
         save_evidence_record(record)

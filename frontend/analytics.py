@@ -8,6 +8,7 @@ import streamlit as st
 from database.database import (
     get_investigations,
     get_evidence_records,
+    get_analysis_history,
     get_latest_analysis,
 )
 
@@ -40,6 +41,7 @@ def render_analytics():
 
     try:
         case_uploads = get_evidence_records(case_id)
+        analysis_history = get_analysis_history(case_id)
         duplicate_results = get_latest_analysis(case_id, "duplicate") or {}
         image_results = get_latest_analysis(case_id, "image") or {}
     except Exception as error:
@@ -60,13 +62,27 @@ def render_analytics():
         len(files) for files in duplicate_groups.values()
     )
 
+    integrity_statuses = [
+        item.get("integrity_status") or "Not Checked"
+        for item in case_uploads
+    ]
+    verified_count = integrity_statuses.count("Verified")
+    failed_count = integrity_statuses.count("Failed")
+    unchecked_count = integrity_statuses.count("Not Checked")
+
     # Metric cards
     col1, col2, col3, col4 = st.columns(4)
 
-    col1.metric("Evidence Files", total_files)
-    col2.metric("Storage Used", f"{total_size / (1024 * 1024):.2f} MB")
+    col1.metric("Total Investigations", len(investigations))
+    col2.metric("Evidence Files", total_files)
     col3.metric("Exact Duplicate Groups", duplicate_group_count)
-    col4.metric("Similar Image Pairs", len(image_pairs))
+    col4.metric("Image Pairs Compared", len(image_pairs))
+
+    icol1, icol2, icol3, icol4 = st.columns(4)
+    icol1.metric("Storage Used", f"{total_size / (1024 * 1024):.2f} MB")
+    icol2.metric("Verified Evidence", verified_count)
+    icol3.metric("Failed Integrity Checks", failed_count)
+    icol4.metric("Not Checked", unchecked_count)
 
     st.divider()
 
@@ -198,6 +214,7 @@ def render_analytics():
                 "Size (MB)": round(
                     item.get("size_bytes", item.get("size", 0)) / (1024 * 1024), 3
                 ),
+                "Integrity": item.get("integrity_status", "Not Checked"),
                 "Status": item.get("analysis_status", "Pending"),
             }
             for item in case_uploads
@@ -210,3 +227,23 @@ def render_analytics():
         )
     else:
         st.info("This investigation has no uploaded evidence.")
+
+    st.divider()
+    st.subheader("Analysis History")
+
+    if analysis_history:
+        history_rows = [
+            {
+                "Analysis ID": run.get("analysis_id"),
+                "Analysis Type": run.get("analysis_type"),
+                "Created At": run.get("created_at"),
+            }
+            for run in analysis_history
+        ]
+        st.dataframe(
+            pd.DataFrame(history_rows),
+            width="stretch",
+            hide_index=True,
+        )
+    else:
+        st.info("No analysis runs have been recorded for this investigation yet.")

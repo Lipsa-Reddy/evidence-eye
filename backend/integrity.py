@@ -11,6 +11,22 @@ from backend.hashing import calculate_sha256
 SHA256_PATTERN = re.compile(r"^[a-fA-F0-9]{64}$")
 
 
+def create_integrity_record(file_path):
+    """
+    Capture the initial SHA-256 hash of a file as a verification baseline.
+    """
+
+    path = Path(file_path)
+
+    if not path.is_file():
+        raise FileNotFoundError(f"File not found: {path}")
+
+    return {
+        "file_path": str(path.resolve()),
+        "sha256": calculate_sha256(path),
+    }
+
+
 def verify_file_integrity(file_path, expected_sha256):
     """
     Compare a stored evidence file's current SHA-256 with its
